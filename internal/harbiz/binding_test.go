@@ -1,6 +1,7 @@
 package harbiz
 
 import (
+	"encoding/base64"
 	"io"
 	"net/http"
 	"strings"
@@ -54,5 +55,26 @@ func TestAccountChange(t *testing.T) {
 	other := Client{Dir: dir, token: "two"}
 	if err := other.bindVerifiedToken(); err != nil || other.ArchiveKey() == first {
 		t.Fatal("mixed accounts")
+	}
+}
+
+func TestMisplacedBinding(t *testing.T) {
+	dir := t.TempDir()
+	token := "demo." + base64.RawURLEncoding.EncodeToString([]byte(`{"clientId":"first"}`)) + ".test"
+	c := Client{Dir: dir, token: token}
+	other := digest("client:second")
+	if err := writePrivate(dir, "binding-"+digest(token), []byte(other)); err != nil {
+		t.Fatal(err)
+	}
+	if c.restoreKey() != "" {
+		t.Fatal("restored a different account offline")
+	}
+	c.key = other
+	if c.bindVerifiedToken() != ErrAuth {
+		t.Fatal("trusted a different binding after a live read")
+	}
+	c.key = ""
+	if c.bindVerifiedToken() != nil || c.restoreKey() != digest("client:first") {
+		t.Fatal("did not repair misplaced binding")
 	}
 }

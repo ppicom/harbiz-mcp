@@ -1,6 +1,8 @@
 package archive
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,5 +61,38 @@ func TestRefreshImageLinks(t *testing.T) {
 		if err != nil || saved.Items[0].Exercises[0].Image != link {
 			t.Fatal("stale image")
 		}
+	}
+}
+
+func TestMisplacedDatabase(t *testing.T) {
+	dir := t.TempDir()
+	a, b := Store{dir, "a"}, Store{dir, "b"}
+	ctx := t.Context()
+	session := harbiz.Session{Event: harbiz.Event{ID: "shared", Title: "original"}}
+	if _, err := a.Save(ctx, session, "first"); err != nil {
+		t.Fatal(err)
+	}
+	move := func(from, to string) {
+		if err := os.Rename(filepath.Join(dir, from+".sqlite"), filepath.Join(dir, to+".sqlite")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move("a", "b")
+	if _, _, err := b.Load(ctx, "shared"); err == nil {
+		t.Fatal("read foreign prescription")
+	}
+	if _, err := b.History(ctx, "", "z"); err == nil {
+		t.Fatal("read foreign schedule")
+	}
+	session.Title = "replacement"
+	if _, err := b.Save(ctx, session, "second"); err == nil {
+		t.Fatal("modified foreign prescription")
+	}
+	if err := b.Schedule(ctx, "", "z", nil, "second"); err == nil {
+		t.Fatal("modified foreign coverage")
+	}
+	move("b", "a")
+	if d, _, err := a.Load(ctx, "shared"); err != nil || d.Title != "original" {
+		t.Fatal("original archive changed")
 	}
 }

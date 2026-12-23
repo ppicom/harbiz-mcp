@@ -29,6 +29,7 @@ type History struct {
 var ErrStore = errors.New("archive unavailable. Check disk space and private directory permissions")
 
 const setup = `
+CREATE TABLE IF NOT EXISTS owner(singleton INTEGER PRIMARY KEY CHECK(singleton=1), account TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(
  id TEXT PRIMARY KEY, day TEXT, summary TEXT, seen TEXT, detail TEXT, fetched TEXT
 );
@@ -55,22 +56,31 @@ func (s Store) transaction(ctx context.Context, run func(*sql.Tx) error) error {
 	if filename[0] != '/' {
 		filename = "/" + filename
 	}
-	uri := url.URL{Scheme: "file", Path: filename, RawQuery: "_pragma=busy_timeout(5000)"}
+	uri := url.URL{Scheme: "file", Path: filename, RawQuery: "_pragma=busy_timeout(5000)&_txlock=immediate"}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return ErrStore
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err = db.ExecContext(ctx, setup); err == nil {
-		var tx *sql.Tx
-		tx, err = db.BeginTx(ctx, nil)
-		if err == nil {
-			defer tx.Rollback()
-			if err = run(tx); err == nil {
-				err = tx.Commit()
-			}
-		}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return ErrStore
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, setup); err != nil {
+		return ErrStore
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO owner(singleton,account)
+ SELECT 1,? WHERE NOT EXISTS (SELECT 1 FROM sessions) AND NOT EXISTS (SELECT 1 FROM coverage)`, s.Key); err != nil {
+		return ErrStore
+	}
+	var owner string
+	if tx.QueryRowContext(ctx, "SELECT account FROM owner WHERE singleton=1").Scan(&owner) != nil || owner != s.Key {
+		return ErrStore
+	}
+	if err = run(tx); err == nil {
+		err = tx.Commit()
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

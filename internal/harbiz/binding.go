@@ -7,11 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
-
-var bindingKey = regexp.MustCompile("^[a-f0-9]{64}$")
 
 func digest(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
 
@@ -26,25 +23,29 @@ func (c *Client) restoreKey() string {
 		return ""
 	}
 	data, err := os.ReadFile(filepath.Join(c.Dir, "binding-"+digest(c.token)))
-	if err != nil || len(data) != 64 || !bindingKey.Match(data) {
+	if err != nil || string(data) != archiveIdentity(c.token) {
 		return ""
 	}
 	return string(data)
 }
 
-func (c *Client) bindVerifiedToken() error {
-	if c.key != "" {
-		return nil
+func archiveIdentity(token string) string {
+	if id := clientID(token); id != "" {
+		return digest("client:" + id)
 	}
-	key := digest(c.token)
-	if id := clientID(c.token); id != "" {
-		key = digest("client:" + id)
+	return digest(token)
+}
+
+func (c *Client) bindVerifiedToken() error {
+	key := archiveIdentity(c.token)
+	if c.key != "" && c.key != key {
+		return ErrAuth
 	}
 	if c.account != "" && c.account != key {
 		return ErrAuth
 	}
 	c.account = key
-	if c.Dir != "" && writePrivate(c.Dir, "binding-"+digest(c.token), []byte(key)) == nil {
+	if c.key == "" && c.Dir != "" && writePrivate(c.Dir, "binding-"+digest(c.token), []byte(key)) == nil {
 		c.key = key
 	}
 	return nil
