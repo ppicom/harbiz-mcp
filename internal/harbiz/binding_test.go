@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -76,5 +78,28 @@ func TestMisplacedBinding(t *testing.T) {
 	c.key = ""
 	if c.bindVerifiedToken() != nil || c.restoreKey() != digest("client:first") {
 		t.Fatal("did not repair misplaced binding")
+	}
+}
+
+func TestFailedBindingRemoval(t *testing.T) {
+	dir := t.TempDir()
+	const token = "test-only"
+	c := Client{Dir: dir, token: token}
+	if err := c.bindVerifiedToken(); err != nil {
+		t.Fatal(err)
+	}
+	other := Client{Dir: dir, token: token, key: c.ArchiveKey()}
+	if other.ArchiveKey() == "" {
+		t.Fatal("missing initial binding")
+	}
+	if err := c.revoke(func(string) error { return os.ErrPermission }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "binding-"+digest(token))); err != nil {
+		t.Fatal("expected stale binding file")
+	}
+	restarted := Client{Dir: dir, token: token}
+	if c.ArchiveKey() != "" || other.ArchiveKey() != "" || restarted.restoreKey() != "" {
+		t.Fatal("rejected token still authorized")
 	}
 }

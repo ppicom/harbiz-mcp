@@ -78,10 +78,9 @@ func (c *Client) read(ctx context.Context, path string, out any, validate func()
 		if err != ErrAuth {
 			return err
 		}
-		if c.Dir != "" {
-			_ = os.Remove(filepath.Join(c.Dir, "binding-"+digest(c.token)))
+		if err := c.revoke(os.Remove); err != nil {
+			return err
 		}
-		c.token, c.key = "", ""
 		if cred.email == "" {
 			break
 		}
