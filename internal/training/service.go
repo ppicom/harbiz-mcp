@@ -3,6 +3,7 @@ package training
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ppicom/harbiz-mcp/internal/archive"
@@ -35,6 +36,7 @@ type Schedule struct {
 	Source   string           `json:"source"`
 	Workouts []harbiz.Event   `json:"workouts"`
 	Archived []archive.Row    `json:"archived,omitempty"`
+	Gaps     []Dates          `json:"gaps,omitempty"`
 	Coverage []archive.Window `json:"cachedRanges,omitempty"`
 	Warning  string           `json:"warning,omitempty"`
 	Fetched  string           `json:"fetched,omitempty"`
@@ -101,10 +103,10 @@ func (s *Service) Schedule(ctx context.Context, d Dates) (Schedule, error) {
 func (s *Service) cachedSchedule(ctx context.Context, d Dates, cause error) (Schedule, error) {
 	h, err := s.store().History(ctx, d.From, d.To)
 	if err != nil || len(h.Rows)+len(h.Coverage) == 0 {
-		return Schedule{}, cause
+		return Schedule{}, fmt.Errorf("%w. No cached schedule for these dates", cause)
 	}
 	return Schedule{
-		Dates: d, Workouts: []harbiz.Event{}, Source: "archive", Archived: h.Rows, Coverage: h.Coverage,
+		Dates: d, Workouts: []harbiz.Event{}, Source: "archive", Archived: h.Rows, Coverage: h.Coverage, Gaps: missingDates(d, h.Coverage),
 		Warning: cause.Error() + ". Cached dates can be incomplete or out of date.",
 	}, nil
 }
@@ -120,7 +122,7 @@ func (s *Service) Session(ctx context.Context, id string) (Brief, error) {
 	}
 	cached, when, readErr := s.store().Load(ctx, id)
 	if readErr != nil {
-		return Brief{}, err
+		return Brief{}, fmt.Errorf("%w. No cached prescription available", err)
 	}
 	return Brief{Session: cached, Source: "archive", Fetched: when, Warning: err.Error() + ". Archived prescription may be outdated."}, nil
 }
@@ -133,4 +135,23 @@ func (s *Service) fetch(ctx context.Context, id string) (Brief, string, error) {
 	b := Brief{Session: detail, Source: "Harbiz", Fetched: s.Now().UTC().Format(time.RFC3339)}
 	status, err := s.store().Save(ctx, detail, b.Fetched)
 	return b, status, err
+}
+
+func missingDates(d Dates, coverage []archive.Window) []Dates {
+	next, last, _ := d.parse()
+	var gaps []Dates
+	for _, w := range coverage {
+		start, end, err := (Dates{w.From, w.To}).parse()
+		if err != nil || end.Before(next) || start.After(last) {
+			continue
+		}
+		if start.After(next) {
+			gaps = append(gaps, Dates{day(next), day(start.AddDate(0, 0, -1))})
+		}
+		next = end.AddDate(0, 0, 1)
+	}
+	if !next.After(last) {
+		gaps = append(gaps, Dates{day(next), d.To})
+	}
+	return gaps
 }
