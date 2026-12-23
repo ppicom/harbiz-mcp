@@ -33,12 +33,12 @@ func TestPreserve(t *testing.T) {
 	if err != nil || len(h.Rows) != 1 || len(h.Coverage) != 1 || h.Rows[0].Seen != "second" {
 		t.Fatal(h, err)
 	}
-	got, when, err := s.Load(ctx, d.ID)
-	if err != nil || when != "first" || got.Description != "updated" || got.Day != d.Day {
+	got, err := s.Load(ctx, d.ID)
+	if err != nil || got.Fetched != "first" || got.Description != "updated" || got.Day != "2025-01-02" || got.Summary.Event.Day != d.Day || got.Summary.Seen != "second" {
 		t.Fatal(got, err)
 	}
 	s.Key = "two"
-	if _, _, err = s.Load(ctx, d.ID); err == nil {
+	if _, err = s.Load(ctx, d.ID); err == nil {
 		t.Fatal("account leak")
 	}
 }
@@ -57,7 +57,7 @@ func TestRefreshImageLinks(t *testing.T) {
 		if got, err := store.Save(t.Context(), d, "now"); err != nil || got != status {
 			t.Fatal(got, err)
 		}
-		saved, _, err := store.Load(t.Context(), "a")
+		saved, err := store.Load(t.Context(), "a")
 		if err != nil || saved.Items[0].Exercises[0].Image != link {
 			t.Fatal("stale image")
 		}
@@ -78,7 +78,7 @@ func TestMisplacedDatabase(t *testing.T) {
 		}
 	}
 	move("a", "b")
-	if _, _, err := b.Load(ctx, "shared"); err == nil {
+	if _, err := b.Load(ctx, "shared"); err == nil {
 		t.Fatal("read foreign prescription")
 	}
 	if _, err := b.History(ctx, "", "z"); err == nil {
@@ -92,7 +92,7 @@ func TestMisplacedDatabase(t *testing.T) {
 		t.Fatal("modified foreign coverage")
 	}
 	move("b", "a")
-	if d, _, err := a.Load(ctx, "shared"); err != nil || d.Title != "original" {
+	if d, err := a.Load(ctx, "shared"); err != nil || d.Title != "original" {
 		t.Fatal("original archive changed")
 	}
 }
@@ -120,8 +120,8 @@ func TestOutOfOrderWrites(t *testing.T) {
 	if err := cli.Schedule(ctx, old.Day, newer.Day, []harbiz.Event{old.Event}, first); err != nil {
 		t.Fatal(err)
 	}
-	got, stamp, err := server.Load(ctx, "a")
-	if err != nil || got.Description != "new" || stamp != second {
+	got, err := server.Load(ctx, "a")
+	if err != nil || got.Description != "new" || got.Fetched != second {
 		t.Fatal("late detail overwrote a newer response")
 	}
 	h, err := cli.History(ctx, old.Day, newer.Day)

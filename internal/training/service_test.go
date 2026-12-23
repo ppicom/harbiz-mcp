@@ -247,3 +247,31 @@ func TestPartialResponsePreservesArchive(t *testing.T) {
 		t.Fatal("lost original prescription", err)
 	}
 }
+
+func TestCachedBriefSeparatesNewSummary(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HARBIZ_EMAIL", "")
+	t.Setenv("HARBIZ_PASSWORD", "")
+	t.Setenv("HARBIZ_TOKEN_FILE", dir+"/token")
+	if err := os.WriteFile(dir+"/token", []byte(`{"authorization":"Bearer synthetic"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{code: 200}
+	service := Service{&harbiz.Client{Transport: f, Dir: dir}, dir, time.Now}
+	original, err := service.Session(t.Context(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := original.Session.Event
+	moved.Day = "2025-01-08"
+	moved.Title = "Replacement"
+	const seen = "2099-01-01T00:00:00Z"
+	if err := service.store().Schedule(t.Context(), moved.Day, moved.Day, []harbiz.Event{moved}, seen); err != nil {
+		t.Fatal(err)
+	}
+	f.code = 503
+	got, err := service.Session(t.Context(), "a")
+	if err != nil || got.Summary == nil || got.Summary.Event != moved || got.Summary.Seen != seen || got.Session.Event != original.Session.Event || got.Fetched != original.Fetched || !strings.Contains(got.Warning, "newer") {
+		t.Fatal("mixed schedule and prescription revisions", err)
+	}
+}

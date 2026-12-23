@@ -206,16 +206,21 @@ func (s Store) History(ctx context.Context, from, to string) (History, error) {
 	return h, err
 }
 
-func (s Store) Load(ctx context.Context, id string) (harbiz.Session, string, error) {
-	var d harbiz.Session
-	var stamp string
+type CachedSession struct {
+	harbiz.Session
+	Fetched string
+	Summary Row
+}
+
+func (s Store) Load(ctx context.Context, id string) (CachedSession, error) {
+	var d CachedSession
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		var detail, header []byte
-		err := tx.QueryRowContext(ctx, "SELECT detail,fetched,summary FROM sessions WHERE id=? AND detail IS NOT NULL", id).Scan(&detail, &stamp, &header)
-		if err != nil || json.Unmarshal(detail, &d) != nil {
+		err := tx.QueryRowContext(ctx, "SELECT detail,fetched,summary,seen FROM sessions WHERE id=? AND detail IS NOT NULL", id).Scan(&detail, &d.Fetched, &header, &d.Summary.Seen)
+		if err != nil || json.Unmarshal(detail, &d.Session) != nil || json.Unmarshal(header, &d.Summary.Event) != nil || d.ID != id || d.Summary.Event.ID != id {
 			return ErrStore
 		}
-		return json.Unmarshal(header, &d.Event)
+		return nil
 	})
-	return d, stamp, err
+	return d, err
 }

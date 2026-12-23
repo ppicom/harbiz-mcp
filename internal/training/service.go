@@ -42,6 +42,7 @@ type Schedule struct {
 	Fetched  string           `json:"fetched,omitempty"`
 }
 type Brief struct {
+	Summary *archive.Row   `json:"summary,omitempty"`
 	Session harbiz.Session `json:"session"`
 	Source  string         `json:"source"`
 	Fetched string         `json:"fetched"`
@@ -120,11 +121,15 @@ func (s *Service) Session(ctx context.Context, id string) (Brief, error) {
 	if !unavailable(err) && err != harbiz.ErrMissing {
 		return brief, err
 	}
-	cached, when, readErr := s.store().Load(ctx, id)
+	cached, readErr := s.store().Load(ctx, id)
 	if readErr != nil {
 		return Brief{}, fmt.Errorf("%w. No cached prescription available", err)
 	}
-	return Brief{Session: cached, Source: "archive", Fetched: when, Warning: err.Error() + ". Archived prescription may be outdated."}, nil
+	warning := err.Error() + ". Archived prescription may be outdated."
+	if cached.Summary.Seen != cached.Fetched || cached.Summary.Event != cached.Event {
+		warning += " The schedule was refreshed separately. Its summary may be newer than the prescription. Use the summary for the latest known date and completion status."
+	}
+	return Brief{Session: cached.Session, Summary: &cached.Summary, Source: "archive", Fetched: cached.Fetched, Warning: warning}, nil
 }
 
 func (s *Service) fetch(ctx context.Context, id string) (Brief, string, error) {
