@@ -27,6 +27,8 @@ type History struct {
 	Coverage []Window
 }
 
+var ErrOwner = errors.New("cannot verify archive ownership. Keep the original database and check the account backup")
+
 var ErrStore = errors.New("archive unavailable. Check disk space and private directory permissions")
 
 const setup = `
@@ -77,7 +79,7 @@ func (s Store) transaction(ctx context.Context, run func(*sql.Tx) error) error {
 	}
 	var owner string
 	if tx.QueryRowContext(ctx, "SELECT account FROM owner WHERE singleton=1").Scan(&owner) != nil || owner != s.Key {
-		return ErrStore
+		return ErrOwner
 	}
 	if err = run(tx); err == nil {
 		err = tx.Commit()

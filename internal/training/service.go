@@ -78,7 +78,7 @@ func (s *Service) Schedule(ctx context.Context, d Dates) (Schedule, error) {
 	out := Schedule{Dates: d, Workouts: events, Source: "Harbiz", Fetched: now.UTC().Format(time.RFC3339Nano)}
 	db := s.store()
 	if err := db.Schedule(ctx, d.From, d.To, events, out.Fetched); err != nil {
-		out.Warning = "Could not save schedule. Showing live data only."
+		out.Warning = err.Error() + ". Showing live data only."
 		return out, ctx.Err()
 	}
 	if d.From >= day(now) {
@@ -103,6 +103,9 @@ func (s *Service) Schedule(ctx context.Context, d Dates) (Schedule, error) {
 
 func (s *Service) cachedSchedule(ctx context.Context, d Dates, cause error) (Schedule, error) {
 	h, err := s.store().History(ctx, d.From, d.To)
+	if errors.Is(err, archive.ErrOwner) {
+		return Schedule{}, err
+	}
 	if err != nil || len(h.Rows)+len(h.Coverage) == 0 {
 		return Schedule{}, fmt.Errorf("%w. No cached schedule for these dates", cause)
 	}
@@ -114,6 +117,10 @@ func (s *Service) cachedSchedule(ctx context.Context, d Dates, cause error) (Sch
 
 func (s *Service) Session(ctx context.Context, id string) (Brief, error) {
 	brief, _, err := s.fetch(ctx, id)
+	if errors.Is(err, archive.ErrOwner) {
+		brief.Warning = err.Error()
+		return brief, nil
+	}
 	if errors.Is(err, archive.ErrStore) {
 		brief.Warning = "Could not save prescription"
 		return brief, nil
@@ -122,6 +129,9 @@ func (s *Service) Session(ctx context.Context, id string) (Brief, error) {
 		return brief, err
 	}
 	cached, readErr := s.store().Load(ctx, id)
+	if errors.Is(readErr, archive.ErrOwner) {
+		return Brief{}, readErr
+	}
 	if readErr != nil {
 		return Brief{}, fmt.Errorf("%w. No cached prescription available", err)
 	}

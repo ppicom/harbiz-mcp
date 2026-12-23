@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -172,5 +173,26 @@ func TestCompletionDoesNotChangePrescription(t *testing.T) {
 	session.Description = "Changed"
 	if status, err := store.Save(ctx, session, "third"); err != nil || status != "changed" {
 		t.Fatal(status, err)
+	}
+}
+
+func TestUnownedArchiveRemainsIntact(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "one.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE sessions(id TEXT PRIMARY KEY,day TEXT,summary TEXT,seen TEXT,detail TEXT,fetched TEXT);
+ INSERT INTO sessions(id,detail) VALUES('a','original')`); err != nil {
+		t.Fatal(err)
+	}
+	store := Store{Dir: dir, Key: "one"}
+	if _, err := store.Save(t.Context(), harbiz.Session{Event: harbiz.Event{ID: "a"}}, "now"); err != ErrOwner {
+		t.Fatal(err)
+	}
+	var detail string
+	if err := db.QueryRow("SELECT detail FROM sessions WHERE id='a'").Scan(&detail); err != nil || detail != "original" {
+		t.Fatal("unowned archive changed", err)
 	}
 }
