@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/ppicom/harbiz-mcp/internal/harbiz"
+	"github.com/ppicom/harbiz-mcp/internal/private"
 )
 
 type Store struct{ Dir, Key string }
@@ -42,15 +42,14 @@ func (s Store) transaction(ctx context.Context, run func(*sql.Tx) error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if s.Key == "" || filepath.Base(s.Key) != s.Key || os.MkdirAll(s.Dir, 0700) != nil {
+	if s.Key == "" || filepath.Base(s.Key) != s.Key || private.Directory(s.Dir) != nil {
 		return ErrStore
 	}
 	path, err := filepath.Abs(filepath.Join(s.Dir, s.Key+".sqlite"))
 	if err != nil {
 		return ErrStore
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil || f.Close() != nil {
+	if private.EnsureFile(path) != nil {
 		return ErrStore
 	}
 	filename := filepath.ToSlash(path)

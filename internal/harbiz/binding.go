@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ppicom/harbiz-mcp/internal/private"
 )
 
 func digest(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
@@ -29,7 +31,11 @@ func (c *Client) restoreKey() string {
 	if _, err := os.Lstat(c.rejectionPath()); !errors.Is(err, os.ErrNotExist) {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(c.Dir, "binding-"+digest(c.token)))
+	path := filepath.Join(c.Dir, "binding-"+digest(c.token))
+	if private.Directory(c.Dir) != nil || private.File(path) != nil {
+		return ""
+	}
+	data, err := os.ReadFile(path)
 	if err != nil || string(data) != archiveIdentity(c.token) {
 		return ""
 	}

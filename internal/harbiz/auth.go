@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/ppicom/harbiz-mcp/internal/private"
 )
 
 const app = "com.dudyfit.appname"
@@ -93,6 +95,9 @@ func (c *Client) authenticate(ctx context.Context, cred credentials) (string, er
 		path := os.Getenv("HARBIZ_TOKEN_FILE")
 		if path == "" {
 			path = filepath.Join(c.Dir, "session.json")
+			if private.Directory(c.Dir) != nil || private.File(path) != nil {
+				return "", ErrSetup
+			}
 		}
 		return readToken(path)
 	}
@@ -152,7 +157,7 @@ func saveSession(dir, token string) error {
 }
 
 func writePrivate(dir, name string, data []byte) error {
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := private.Directory(dir); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".harbiz-*")

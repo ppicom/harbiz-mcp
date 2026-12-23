@@ -2,7 +2,9 @@ package harbiz
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -109,4 +111,27 @@ func TestReplaceSessionOnlyAfterVerifiedRead(t *testing.T) {
 	r["GET /api"+week] = `{"calEvents":[]}`
 	check(&Client{Dir: dir, Transport: r, account: digest("previous")}, ErrAuth, "previous")
 	check(c, nil, "next")
+}
+
+func TestRestoredConfigPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix file modes")
+	}
+	dir := t.TempDir()
+	t.Setenv("HARBIZ_TOKEN_FILE", "")
+	t.Setenv("HARBIZ_EMAIL", "")
+	t.Setenv("HARBIZ_PASSWORD", "")
+	path := filepath.Join(dir, "session.json")
+	if saveSession(dir, "test") != nil || os.Chmod(dir, 0755) != nil || os.Chmod(path, 0644) != nil {
+		t.Fatal("setup failed")
+	}
+	c := Client{Dir: dir, Transport: replay{"GET /api" + week: `{"calEvents":[]}`}}
+	if err := c.get(t.Context(), week, new(any)); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]os.FileMode{dir: 0700, path: 0600} {
+		if info, err := os.Stat(name); err != nil || info.Mode().Perm() != want {
+			t.Fatal("unsafe config permissions")
+		}
+	}
 }

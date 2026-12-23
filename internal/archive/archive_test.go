@@ -3,6 +3,7 @@ package archive
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -127,5 +128,28 @@ func TestOutOfOrderWrites(t *testing.T) {
 	h, err := cli.History(ctx, old.Day, newer.Day)
 	if err != nil || len(h.Rows) != 1 || h.Rows[0].Event.Day != newer.Day || h.Rows[0].Seen != third || len(h.Coverage) != 1 || h.Coverage[0].Seen != third {
 		t.Fatal("late summary rolled back a move or coverage")
+	}
+}
+
+func TestRestoredArchivePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix file modes")
+	}
+	dir := t.TempDir()
+	s := Store{dir, "test"}
+	path := filepath.Join(dir, "test.sqlite")
+	if _, err := s.History(t.Context(), "", "z"); err != nil {
+		t.Fatal(err)
+	}
+	if os.Chmod(dir, 0755) != nil || os.Chmod(path, 0644) != nil {
+		t.Fatal("setup failed")
+	}
+	if _, err := s.History(t.Context(), "", "z"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]os.FileMode{dir: 0700, path: 0600} {
+		if info, err := os.Stat(name); err != nil || info.Mode().Perm() != want {
+			t.Fatal("unsafe archive permissions")
+		}
 	}
 }
