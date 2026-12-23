@@ -19,7 +19,7 @@ func (r replay) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 }
 
-const week = "/agenda/eventsByPeriodV2/?startDay=2025-01-06&endDay=2025-01-13"
+const week = "/agenda/eventsByPeriodV2/?startDay=2025-01-06&endDay=2025-01-12"
 
 func TestReplay(t *testing.T) {
 	r := replay{"GET /api" + week: `{"calEvents":[]}`}

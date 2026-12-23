@@ -59,13 +59,13 @@ func (e *Event) normalize() bool {
 func (c *Client) Schedule(ctx context.Context, from, to string) ([]Event, error) {
 	first, a := time.Parse(time.DateOnly, from)
 	last, b := time.Parse(time.DateOnly, to)
-	if a != nil || b != nil || last.Before(first) || to == "9999-12-31" {
+	if a != nil || b != nil || last.Before(first) {
 		return nil, ErrInvalid
 	}
 	var data struct {
 		Events []Event `json:"calEvents"`
 	}
-	path := "/agenda/eventsByPeriodV2/?startDay=" + from + "&endDay=" + last.AddDate(0, 0, 1).Format(time.DateOnly)
+	path := "/agenda/eventsByPeriodV2/?startDay=" + from + "&endDay=" + to
 	if err := c.get(ctx, path, &data); err != nil {
 		return nil, err
 	}
