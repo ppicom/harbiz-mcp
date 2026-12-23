@@ -66,30 +66,34 @@ func (c *Client) Schedule(ctx context.Context, from, to string) ([]Event, error)
 		Events []Event `json:"calEvents"`
 	}
 	path := "/agenda/eventsByPeriodV2/?startDay=" + from + "&endDay=" + to
-	if err := c.get(ctx, path, &data); err != nil {
-		return nil, err
-	}
-	if data.Events == nil {
-		return nil, ErrInvalid
-	}
 	unique := make(map[string]Event)
-	for _, event := range data.Events {
-		if event.Type == "" {
-			return nil, ErrInvalid
+	err := c.read(ctx, path, &data, func() bool {
+		if data.Events == nil {
+			return false
 		}
-		if event.Type != "workout" {
-			continue
+
+		for _, event := range data.Events {
+			if event.Type == "" {
+				return false
+			}
+			if event.Type != "workout" {
+				continue
+			}
+			if !event.normalize() {
+				return false
+			}
+			if event.Day < from || event.Day > to {
+				continue
+			}
+			if prior, ok := unique[event.ID]; ok && prior != event {
+				return false
+			}
+			unique[event.ID] = event
 		}
-		if !event.normalize() {
-			return nil, ErrInvalid
-		}
-		if event.Day < from || event.Day > to {
-			continue
-		}
-		if prior, ok := unique[event.ID]; ok && prior != event {
-			return nil, ErrInvalid
-		}
-		unique[event.ID] = event
+		return true
+	})
+	if err != nil {
+		return nil, err
 	}
 	events := make([]Event, 0, len(unique))
 	for _, event := range unique {
@@ -127,21 +131,23 @@ func (c *Client) Session(ctx context.Context, id string) (Session, error) {
 		return Session{}, ErrInvalid
 	}
 	var result Session
-	if err := c.get(ctx, "/agenda/"+id+"?allDetails=true", &result); err != nil {
+	err := c.read(ctx, "/agenda/"+id+"?allDetails=true", &result, func() bool { return result.valid(id) })
+	if err != nil {
 		return Session{}, err
 	}
+	return result, nil
+}
+
+func (result *Session) valid(id string) bool {
 	if result.ID != id || !result.normalize() || result.Items == nil {
-		return Session{}, ErrInvalid
+		return false
 	}
 	hasExercise := false
 	for _, item := range result.Items {
 		hasExercise = hasExercise || item.Type == "simple" || item.Type == "superset"
 		if !item.valid() {
-			return Session{}, ErrInvalid
+			return false
 		}
 	}
-	if !hasExercise {
-		return Session{}, ErrInvalid
-	}
-	return result, nil
+	return hasExercise
 }

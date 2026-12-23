@@ -21,6 +21,7 @@ type Client struct {
 	mu           sync.Mutex
 	key, account string
 	token        string
+	pending      bool
 }
 
 type credentials struct{ email, password, account string }
@@ -29,6 +30,10 @@ type sessionFile struct {
 }
 
 func (c *Client) get(ctx context.Context, path string, out any) error {
+	return c.read(ctx, path, out, nil)
+}
+
+func (c *Client) read(ctx context.Context, path string, out any, validate func() bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	cred := credentials{os.Getenv("HARBIZ_EMAIL"), os.Getenv("HARBIZ_PASSWORD"), os.Getenv("HARBIZ_CLIENT_ID")}
@@ -42,6 +47,7 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 				return err
 			}
 			c.token = token
+			c.pending = cred.email != ""
 			c.key = c.restoreKey()
 			if c.key != "" {
 				if c.account != "" && c.account != c.key {
@@ -54,7 +60,20 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 		}
 		err := request(ctx, c.Transport, path, c.token, nil, out)
 		if err == nil {
-			return c.bindVerifiedToken()
+			if validate != nil && !validate() {
+				return ErrInvalid
+			}
+			if err := c.bindVerifiedToken(); err != nil {
+				c.token, c.key = "", ""
+				return err
+			}
+			if c.pending {
+				if saveSession(c.Dir, c.token) != nil {
+					return errors.New("cannot save Harbiz client token")
+				}
+				c.pending = false
+			}
+			return nil
 		}
 		if err != ErrAuth {
 			return err
@@ -104,8 +123,8 @@ func (c *Client) authenticate(ctx context.Context, cred credentials) (string, er
 		if client.Token == "" {
 			return "", ErrAuth
 		}
-		if saveSession(c.Dir, client.Token) != nil {
-			return "", errors.New("cannot save Harbiz client token")
+		if id := clientID(client.Token); id != "" && id != a.ClientID {
+			return "", ErrAuth
 		}
 		return client.Token, nil
 	}

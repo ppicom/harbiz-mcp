@@ -2,6 +2,7 @@ package harbiz
 
 import (
 	"net/http"
+	"path/filepath"
 	"testing"
 )
 
@@ -77,4 +78,35 @@ func TestAccountSelectionAndRetry(t *testing.T) {
 	if err := c.get(t.Context(), week, new(any)); err != nil || r.logins != 2 || r.reads != 2 {
 		t.Fatal("expected one login retry", err)
 	}
+}
+
+func TestReplaceSessionOnlyAfterVerifiedRead(t *testing.T) {
+	t.Setenv("HARBIZ_EMAIL", "demo@example.org")
+	t.Setenv("HARBIZ_PASSWORD", "dummy")
+	t.Setenv("HARBIZ_CLIENT_ID", "")
+	dir := t.TempDir()
+	if err := saveSession(dir, "previous"); err != nil {
+		t.Fatal(err)
+	}
+	r := replay{
+		"POST /api/user/login":                   `{"token":"user"}`,
+		"GET /api/user/accountsList?app=" + app:  `[{"clientId":"demo"}]`,
+		"POST /api/user/loginClientProfessional": `{"token":"next"}`,
+	}
+	check := func(c *Client, want error, stored string) {
+		t.Helper()
+		if _, err := c.Schedule(t.Context(), "2025-01-06", "2025-01-12"); err != want {
+			t.Fatal(err)
+		}
+		if got, err := readToken(filepath.Join(dir, "session.json")); err != nil || got != stored {
+			t.Fatal("unexpected session replacement")
+		}
+	}
+	c := &Client{Dir: dir, Transport: r}
+	check(c, ErrUnavailable, "previous")
+	r["GET /api"+week] = "{}"
+	check(c, ErrInvalid, "previous")
+	r["GET /api"+week] = `{"calEvents":[]}`
+	check(&Client{Dir: dir, Transport: r, account: digest("previous")}, ErrAuth, "previous")
+	check(c, nil, "next")
 }

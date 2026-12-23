@@ -37,13 +37,8 @@ func (c *Client) bindVerifiedToken() error {
 		return nil
 	}
 	key := digest(c.token)
-	var claims struct{ ClientID string }
-	parts := strings.Split(c.token, ".")
-	if len(parts) == 3 {
-		raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
-		if json.Unmarshal(raw, &claims) == nil && claims.ClientID != "" {
-			key = digest("client:" + claims.ClientID)
-		}
+	if id := clientID(c.token); id != "" {
+		key = digest("client:" + id)
 	}
 	if c.account != "" && c.account != key {
 		return ErrAuth
@@ -53,4 +48,16 @@ func (c *Client) bindVerifiedToken() error {
 		c.key = key
 	}
 	return nil
+}
+
+func clientID(token string) string {
+	var claims struct{ ClientID string }
+	parts := strings.Split(token, ".")
+	if len(parts) == 3 {
+		raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
+		if json.Unmarshal(raw, &claims) == nil && claims.ClientID != "" {
+			return claims.ClientID
+		}
+	}
+	return ""
 }
