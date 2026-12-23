@@ -96,3 +96,36 @@ func TestMisplacedDatabase(t *testing.T) {
 		t.Fatal("original archive changed")
 	}
 }
+
+func TestOutOfOrderWrites(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	cli, server := Store{dir, "shared"}, Store{dir, "shared"}
+	old := harbiz.Session{Event: harbiz.Event{ID: "a", Day: "2025-01-01"}, Description: "old"}
+	newer := old
+	newer.Day = "2025-01-02"
+	newer.Description = "new"
+	const first = "2025-01-01T10:00:00Z"
+	const second = "2025-01-01T10:00:00.01Z"
+	const third = "2025-01-01T10:00:00.011Z"
+	if _, err := server.Save(ctx, newer, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli.Save(ctx, old, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Schedule(ctx, old.Day, newer.Day, []harbiz.Event{newer.Event}, third); err != nil {
+		t.Fatal(err)
+	}
+	if err := cli.Schedule(ctx, old.Day, newer.Day, []harbiz.Event{old.Event}, first); err != nil {
+		t.Fatal(err)
+	}
+	got, stamp, err := server.Load(ctx, "a")
+	if err != nil || got.Description != "new" || stamp != second {
+		t.Fatal("late detail overwrote a newer response")
+	}
+	h, err := cli.History(ctx, old.Day, newer.Day)
+	if err != nil || len(h.Rows) != 1 || h.Rows[0].Event.Day != newer.Day || h.Rows[0].Seen != third || len(h.Coverage) != 1 || h.Coverage[0].Seen != third {
+		t.Fatal("late summary rolled back a move or coverage")
+	}
+}

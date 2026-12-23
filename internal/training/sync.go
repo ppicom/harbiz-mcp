@@ -66,6 +66,7 @@ func (s *Service) Sync(ctx context.Context, d Dates) (Report, error) {
 func skippable(err error) bool { return err == harbiz.ErrMissing || err == harbiz.ErrInvalid }
 
 func (s *Service) importWindow(ctx context.Context, window Dates, r *Report, seen map[string]bool) error {
+	started := s.Now().UTC().Format(time.RFC3339Nano)
 	events, err := s.Client.Schedule(ctx, window.From, window.To)
 	if err != nil {
 		return err
@@ -102,5 +103,5 @@ func (s *Service) importWindow(ctx context.Context, window Dates, r *Report, see
 	if gap != nil {
 		return gap
 	}
-	return s.store().Schedule(ctx, window.From, window.To, nil, s.Now().UTC().Format(time.RFC3339))
+	return s.store().Schedule(ctx, window.From, window.To, nil, started)
 }

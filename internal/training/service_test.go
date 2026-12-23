@@ -164,3 +164,46 @@ func TestMissingDates(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+type delayedDetail struct {
+	*fake
+	started, release chan struct{}
+}
+
+func (d delayedDetail) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := d.fake.RoundTrip(req)
+	close(d.started)
+	<-d.release
+	res.Body.Close()
+	res.Body = io.NopCloser(strings.NewReader(`{"_id":"a","date":"2025-01-05","type":"workout","title":"Old","exercisesData":[{"type":"simple","exercises":[{"name":"Old","sets":"1","target":"2","rest":"0"}]}]}`))
+	return res, err
+}
+
+func TestOlderRequestFinishesLast(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HARBIZ_EMAIL", "")
+	t.Setenv("HARBIZ_PASSWORD", "")
+	t.Setenv("HARBIZ_TOKEN_FILE", dir+"/token")
+	if err := os.WriteFile(dir+"/token", []byte(`{"authorization":"Bearer synthetic"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	delay := delayedDetail{&fake{code: 200}, make(chan struct{}), make(chan struct{})}
+	f := &fake{code: 200}
+	service := func(rt http.RoundTripper) *Service {
+		return &Service{&harbiz.Client{Transport: rt, Dir: dir}, dir, time.Now}
+	}
+	a, b := service(delay), service(f)
+	done := make(chan error, 1)
+	go func() { _, err := a.Session(t.Context(), "a"); done <- err }()
+	<-delay.started
+	fresh, err := b.Session(t.Context(), "a")
+	close(delay.release)
+	if oldErr := <-done; oldErr != nil || err != nil {
+		t.Fatal(oldErr, err)
+	}
+	f.code = 503
+	got, err := b.Session(t.Context(), "a")
+	if err != nil || got.Session.Title != fresh.Session.Title || got.Fetched != fresh.Fetched {
+		t.Fatal("late request replaced newer prescription", err)
+	}
+}

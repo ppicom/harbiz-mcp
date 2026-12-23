@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	_ "modernc.org/sqlite"
 
@@ -97,7 +98,8 @@ func summary(ctx context.Context, tx *sql.Tx, event harbiz.Event, now string) er
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,day,summary,seen) VALUES(?,?,?,?)
- ON CONFLICT(id) DO UPDATE SET day=excluded.day,summary=excluded.summary,seen=excluded.seen`, event.ID, event.Day, string(data), now)
+ ON CONFLICT(id) DO UPDATE SET day=excluded.day,summary=excluded.summary,seen=excluded.seen
+ WHERE rtrim(excluded.seen,'Z') >= rtrim(sessions.seen,'Z')`, event.ID, event.Day, string(data), now)
 	return err
 }
 
@@ -108,7 +110,9 @@ func (s Store) Schedule(ctx context.Context, from, to string, events []harbiz.Ev
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO coverage(first,last,seen) VALUES(?,?,?)", from, to, now)
+		_, err := tx.ExecContext(ctx, `INSERT INTO coverage(first,last,seen) VALUES(?,?,?)
+ ON CONFLICT(first,last) DO UPDATE SET seen=excluded.seen
+ WHERE rtrim(excluded.seen,'Z') >= rtrim(coverage.seen,'Z')`, from, to, now)
 		return err
 	})
 }
@@ -144,8 +148,13 @@ func (s Store) Save(ctx context.Context, d harbiz.Session, now string) (string, 
 			return err
 		}
 		var previous []byte
-		if err := tx.QueryRowContext(ctx, "SELECT detail FROM sessions WHERE id=?", d.ID).Scan(&previous); err != nil {
+		var fetched sql.NullString
+		if err := tx.QueryRowContext(ctx, "SELECT detail,fetched FROM sessions WHERE id=?", d.ID).Scan(&previous, &fetched); err != nil {
 			return err
+		}
+		if fetched.Valid && strings.TrimSuffix(fetched.String, "Z") > strings.TrimSuffix(now, "Z") {
+			status = "unchanged"
+			return nil
 		}
 		switch {
 		case previous == nil:

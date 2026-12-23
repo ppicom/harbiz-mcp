@@ -74,7 +74,7 @@ func (s *Service) Schedule(ctx context.Context, d Dates) (Schedule, error) {
 	if err != nil {
 		return Schedule{}, err
 	}
-	out := Schedule{Dates: d, Workouts: events, Source: "Harbiz", Fetched: now.UTC().Format(time.RFC3339)}
+	out := Schedule{Dates: d, Workouts: events, Source: "Harbiz", Fetched: now.UTC().Format(time.RFC3339Nano)}
 	db := s.store()
 	if err := db.Schedule(ctx, d.From, d.To, events, out.Fetched); err != nil {
 		out.Warning = "Could not save schedule. Showing live data only."
@@ -128,11 +128,12 @@ func (s *Service) Session(ctx context.Context, id string) (Brief, error) {
 }
 
 func (s *Service) fetch(ctx context.Context, id string) (Brief, string, error) {
+	started := s.Now().UTC().Format(time.RFC3339Nano)
 	detail, err := s.Client.Session(ctx, id)
 	if err != nil {
 		return Brief{}, "", err
 	}
-	b := Brief{Session: detail, Source: "Harbiz", Fetched: s.Now().UTC().Format(time.RFC3339)}
+	b := Brief{Session: detail, Source: "Harbiz", Fetched: started}
 	status, err := s.store().Save(ctx, detail, b.Fetched)
 	return b, status, err
 }
