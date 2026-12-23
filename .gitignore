@@ -1,0 +1,32 @@
+# Harbiz app binaries, raw traffic captures (contain the password and tokens) and the extracted token
+traffic/apk/
+traffic/captures/
+.secrets/
+
+# Local agentic files
+*.local.md
+
+# Claude Code worktrees and personal settings
+.claude/worktrees/
+/.claude/settings.local.json
+
+# Commit the shared Claude rules and skills, despite global ignores
+!/.claude/
+
+# macOS Finder metadata
+.DS_Store
+
+.review.git/
+.build/
+*.bundle
+*.sqlite*
+/harbiz-mcp
+/docs/samples/
+/docs/api.md
+/docs/capture-setup.md
+/HANDOFF.md
+/traffic/
+
+/session.json
+/binding-*
+/.harbiz-*
