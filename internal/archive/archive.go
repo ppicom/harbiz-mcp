@@ -123,6 +123,7 @@ func prescription(data []byte) string {
 	if json.Unmarshal(data, &d) != nil {
 		return string(data)
 	}
+	d.Completed = false
 	for _, item := range d.Items {
 		for i := range item.Exercises {
 			e := &item.Exercises[i]

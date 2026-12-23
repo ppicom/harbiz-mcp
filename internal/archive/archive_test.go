@@ -153,3 +153,24 @@ func TestRestoredArchivePermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestCompletionDoesNotChangePrescription(t *testing.T) {
+	store := Store{t.TempDir(), "one"}
+	ctx := t.Context()
+	session := harbiz.Session{Event: harbiz.Event{ID: "a", Day: "2025-01-01"}, Description: "Original"}
+	if status, err := store.Save(ctx, session, "first"); err != nil || status != "new" {
+		t.Fatal(status, err)
+	}
+	session.Completed = true
+	if status, err := store.Save(ctx, session, "second"); err != nil || status != "unchanged" {
+		t.Fatal(status, err)
+	}
+	cached, err := store.Load(ctx, session.ID)
+	if err != nil || !cached.Completed || !cached.Summary.Event.Completed || cached.Fetched != "second" {
+		t.Fatal("completion did not refresh")
+	}
+	session.Description = "Changed"
+	if status, err := store.Save(ctx, session, "third"); err != nil || status != "changed" {
+		t.Fatal(status, err)
+	}
+}
