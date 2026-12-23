@@ -1,0 +1,58 @@
+package harbiz
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+type expired struct{ calls int }
+
+func (r *expired) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.calls++
+	return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader("sensitive")), Header: http.Header{}}, nil
+}
+
+func TestRejectedSessionLosesBinding(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HARBIZ_EMAIL", "")
+	t.Setenv("HARBIZ_PASSWORD", "")
+	t.Setenv("HARBIZ_TOKEN_FILE", "")
+	if err := saveSession(dir, "test-only"); err != nil {
+		t.Fatal(err)
+	}
+	c := Client{Dir: dir, Transport: replay{"GET /api" + week: `{"calEvents":[]}`}}
+	if err := c.get(t.Context(), week, new(any)); err != nil || c.ArchiveKey() == "" {
+		t.Fatal("missing initial binding", err)
+	}
+	r := &expired{}
+	c.Transport = r
+	if err := c.get(t.Context(), week, new(any)); err != ErrAuth || r.calls != 1 || c.ArchiveKey() != "" {
+		t.Fatal("rejected session retained")
+	}
+	restarted := Client{Dir: dir, Transport: replay{}}
+	if err := restarted.get(t.Context(), week, new(any)); err != ErrUnavailable || restarted.ArchiveKey() != "" {
+		t.Fatal("rejected session unlocked archive after restart")
+	}
+}
+
+func TestAccountChange(t *testing.T) {
+	dir := t.TempDir()
+	c := Client{Dir: dir, token: "one"}
+	if c.restoreKey() != "" {
+		t.Fatal("unverified binding")
+	}
+	if err := c.bindVerifiedToken(); err != nil {
+		t.Fatal(err)
+	}
+	first := c.ArchiveKey()
+	c.key, c.token = "", "two"
+	if c.restoreKey() != "" || c.bindVerifiedToken() != ErrAuth {
+		t.Fatal("account switched during session")
+	}
+	other := Client{Dir: dir, token: "two"}
+	if err := other.bindVerifiedToken(); err != nil || other.ArchiveKey() == first {
+		t.Fatal("mixed accounts")
+	}
+}
