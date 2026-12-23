@@ -1,6 +1,8 @@
 package archive
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ppicom/harbiz-mcp/internal/harbiz"
@@ -36,5 +38,26 @@ func TestPreserve(t *testing.T) {
 	s.Key = "two"
 	if _, _, err = s.Load(ctx, d.ID); err == nil {
 		t.Fatal("account leak")
+	}
+}
+
+func TestRefreshImageLinks(t *testing.T) {
+	store := Store{t.TempDir(), "one"}
+	d := harbiz.Session{Event: harbiz.Event{ID: "a"}, Items: []harbiz.Item{{Exercises: []harbiz.Exercise{{Name: "Demo"}}}}}
+	for i, status := range []string{"new", "unchanged", "changed"} {
+		id := "demo"
+		if i == 2 {
+			id = "another"
+		}
+		link := "https://manolito.harbiz.io/api/media/images/" + id + "/original/123456789" + strconv.Itoa(i) + "/" + strings.Repeat("a", 64)
+		e := &d.Items[0].Exercises[0]
+		e.Image, e.Images = link, []string{link}
+		if got, err := store.Save(t.Context(), d, "now"); err != nil || got != status {
+			t.Fatal(got, err)
+		}
+		saved, _, err := store.Load(t.Context(), "a")
+		if err != nil || saved.Items[0].Exercises[0].Image != link {
+			t.Fatal("stale image")
+		}
 	}
 }

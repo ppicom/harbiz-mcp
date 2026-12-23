@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	_ "modernc.org/sqlite"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/ppicom/harbiz-mcp/internal/harbiz"
 )
@@ -101,6 +103,26 @@ func (s Store) Schedule(ctx context.Context, from, to string, events []harbiz.Ev
 	})
 }
 
+var imageURL = regexp.MustCompile(`^https://manolito[.]harbiz[.]io/api/media/images/([a-zA-Z0-9_-]+/[^/]+)/[0-9]{10}/[a-fA-F0-9]{64}$`)
+
+func prescription(data []byte) string {
+	var d harbiz.Session
+	if json.Unmarshal(data, &d) != nil {
+		return string(data)
+	}
+	for _, item := range d.Items {
+		for i := range item.Exercises {
+			e := &item.Exercises[i]
+			e.Image = imageURL.ReplaceAllString(e.Image, "harbiz-image:$1")
+			for j, link := range e.Images {
+				e.Images[j] = imageURL.ReplaceAllString(link, "harbiz-image:$1")
+			}
+		}
+	}
+	normalized, _ := json.Marshal(d)
+	return string(normalized)
+}
+
 func (s Store) Save(ctx context.Context, d harbiz.Session, now string) (string, error) {
 	var status string
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -111,10 +133,17 @@ func (s Store) Save(ctx context.Context, d harbiz.Session, now string) (string, 
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT CASE WHEN detail IS NULL THEN 'new'
- WHEN detail=? THEN 'unchanged' ELSE 'changed' END FROM sessions WHERE id=?`, string(data), d.ID).Scan(&status)
-		if err != nil {
+		var previous []byte
+		if err := tx.QueryRowContext(ctx, "SELECT detail FROM sessions WHERE id=?", d.ID).Scan(&previous); err != nil {
 			return err
+		}
+		switch {
+		case previous == nil:
+			status = "new"
+		case prescription(previous) == prescription(data):
+			status = "unchanged"
+		default:
+			status = "changed"
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE sessions SET detail=?,fetched=? WHERE id=?", string(data), now, d.ID)
 		return err
