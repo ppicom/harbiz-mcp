@@ -1,0 +1,8 @@
+{"_id":"a","type":"workout","title":"Fuerza","date":"2025-01-06T11:00:00Z","completed":false,
+"description":"Piernas","resultData":{"comments":"omit-me"},
+"exercisesData":[
+ {"type":"block","block":{"title":"Inicio","description":"Dos vueltas"}},
+ {"type":"superset","superSetData":{"rounds":2,"title":"Pareja"},"exercises":[
+ {"name":"Paso","sets":"1","target":"5/5","rest":"30","notes":"Sin prisa","video":"https://example.org/demo"},
+ {"name":"Salto","sets":"1","target":"6","rest":"45"}]}
+]}
