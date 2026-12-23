@@ -1,0 +1,173 @@
+package archive
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	_ "modernc.org/sqlite"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"github.com/ppicom/harbiz-mcp/internal/harbiz"
+)
+
+type Store struct{ Dir, Key string }
+type Row struct {
+	Event harbiz.Event `json:"event"`
+	Seen  string       `json:"seen"`
+}
+type Window struct{ From, To, Seen string }
+type History struct {
+	Rows     []Row
+	Coverage []Window
+}
+
+var ErrStore = errors.New("archive unavailable. Check disk space and private directory permissions")
+
+const setup = `
+CREATE TABLE IF NOT EXISTS sessions(
+ id TEXT PRIMARY KEY, day TEXT, summary TEXT, seen TEXT, detail TEXT, fetched TEXT
+);
+CREATE INDEX IF NOT EXISTS by_day ON sessions(day);
+CREATE TABLE IF NOT EXISTS coverage(first TEXT,last TEXT,seen TEXT,PRIMARY KEY(first,last));
+`
+
+func (s Store) transaction(ctx context.Context, run func(*sql.Tx) error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if s.Key == "" || filepath.Base(s.Key) != s.Key || os.MkdirAll(s.Dir, 0700) != nil {
+		return ErrStore
+	}
+	path, err := filepath.Abs(filepath.Join(s.Dir, s.Key+".sqlite"))
+	if err != nil {
+		return ErrStore
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil || f.Close() != nil {
+		return ErrStore
+	}
+	filename := filepath.ToSlash(path)
+	if filename[0] != '/' {
+		filename = "/" + filename
+	}
+	uri := url.URL{Scheme: "file", Path: filename, RawQuery: "_pragma=busy_timeout(5000)"}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return ErrStore
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.ExecContext(ctx, setup); err == nil {
+		var tx *sql.Tx
+		tx, err = db.BeginTx(ctx, nil)
+		if err == nil {
+			defer tx.Rollback()
+			if err = run(tx); err == nil {
+				err = tx.Commit()
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		return ErrStore
+	}
+	return nil
+}
+
+func summary(ctx context.Context, tx *sql.Tx, event harbiz.Event, now string) error {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,day,summary,seen) VALUES(?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET day=excluded.day,summary=excluded.summary,seen=excluded.seen`, event.ID, event.Day, string(data), now)
+	return err
+}
+
+func (s Store) Schedule(ctx context.Context, from, to string, events []harbiz.Event, now string) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		for _, e := range events {
+			if err := summary(ctx, tx, e, now); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO coverage(first,last,seen) VALUES(?,?,?)", from, to, now)
+		return err
+	})
+}
+
+func (s Store) Save(ctx context.Context, d harbiz.Session, now string) (string, error) {
+	var status string
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		if err := summary(ctx, tx, d.Event, now); err != nil {
+			return err
+		}
+		data, err := json.Marshal(d)
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `SELECT CASE WHEN detail IS NULL THEN 'new'
+ WHEN detail=? THEN 'unchanged' ELSE 'changed' END FROM sessions WHERE id=?`, string(data), d.ID).Scan(&status)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE sessions SET detail=?,fetched=? WHERE id=?", string(data), now, d.ID)
+		return err
+	})
+	return status, err
+}
+
+func (s Store) History(ctx context.Context, from, to string) (History, error) {
+	var h History
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT summary,seen FROM sessions WHERE day BETWEEN ? AND ? ORDER BY day,id", from, to)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r Row
+			var data []byte
+			if rows.Scan(&data, &r.Seen) != nil || json.Unmarshal(data, &r.Event) != nil {
+				return ErrStore
+			}
+			h.Rows = append(h.Rows, r)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		ranges, err := tx.QueryContext(ctx, "SELECT first,last,seen FROM coverage WHERE first<=? AND last>=? ORDER BY first,last", to, from)
+		if err != nil {
+			return err
+		}
+		defer ranges.Close()
+		for ranges.Next() {
+			var w Window
+			if err := ranges.Scan(&w.From, &w.To, &w.Seen); err != nil {
+				return err
+			}
+			h.Coverage = append(h.Coverage, w)
+		}
+		return ranges.Err()
+	})
+	return h, err
+}
+
+func (s Store) Load(ctx context.Context, id string) (harbiz.Session, string, error) {
+	var d harbiz.Session
+	var stamp string
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		var detail, header []byte
+		err := tx.QueryRowContext(ctx, "SELECT detail,fetched,summary FROM sessions WHERE id=? AND detail IS NOT NULL", id).Scan(&detail, &stamp, &header)
+		if err != nil || json.Unmarshal(detail, &d) != nil {
+			return ErrStore
+		}
+		return json.Unmarshal(header, &d.Event)
+	})
+	return d, stamp, err
+}
