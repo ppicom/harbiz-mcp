@@ -106,20 +106,20 @@ func (c *Client) Schedule(ctx context.Context, from, to string) ([]Event, error)
 func (i Item) valid() bool {
 	switch i.Type {
 	case "block":
-		return i.Block != nil
+		return i.Block != nil && (strings.TrimSpace(i.Block.Title) != "" || strings.TrimSpace(i.Block.Description) != "")
 	case "simple":
 		if len(i.Exercises) != 1 {
 			return false
 		}
 	case "superset":
-		if i.Group == nil || i.Group.Rounds < 1 || len(i.Exercises) == 0 {
+		if i.Group == nil || i.Group.Rounds < 1 || len(i.Exercises) < 2 {
 			return false
 		}
 	default:
 		return false
 	}
 	for _, exercise := range i.Exercises {
-		if strings.TrimSpace(exercise.Name) == "" {
+		if strings.TrimSpace(exercise.Name) == "" || strings.TrimSpace(exercise.Sets) == "" || strings.TrimSpace(exercise.Target) == "" || strings.TrimSpace(exercise.Rest) == "" {
 			return false
 		}
 	}

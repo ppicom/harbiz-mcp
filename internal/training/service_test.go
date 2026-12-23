@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ type fake struct {
 	code   int
 	detail int
 	empty  bool
+	body   string
 }
 
 func (f *fake) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -37,6 +39,9 @@ func (f *fake) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		b, _ := os.ReadFile("../harbiz/testdata/a.json")
 		data = string(b)
+		if f.body != "" {
+			data = f.body
+		}
 	}
 	return &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(data))}, nil
 }
@@ -205,5 +210,40 @@ func TestOlderRequestFinishesLast(t *testing.T) {
 	got, err := b.Session(t.Context(), "a")
 	if err != nil || got.Session.Title != fresh.Session.Title || got.Fetched != fresh.Fetched {
 		t.Fatal("late request replaced newer prescription", err)
+	}
+}
+
+func TestPartialResponsePreservesArchive(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HARBIZ_EMAIL", "")
+	t.Setenv("HARBIZ_PASSWORD", "")
+	t.Setenv("HARBIZ_TOKEN_FILE", dir+"/token")
+	if err := os.WriteFile(dir+"/token", []byte(`{"authorization":"Bearer synthetic"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{code: 200}
+	service := Service{&harbiz.Client{Transport: f, Dir: dir}, dir, time.Now}
+	original, err := service.Session(t.Context(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const exercise = `{"name":"Demo","sets":"1","target":"2","rest":"0"}`
+	const simple = `{"type":"simple","exercises":[` + exercise + `]}`
+	for _, items := range []string{
+		strings.Replace(simple, `"sets":"1",`, "", 1),
+		strings.Replace(simple, `"target":"2",`, "", 1),
+		strings.Replace(simple, `"rest":"0"`, `"rest":null`, 1),
+		`{"type":"block","block":{}},` + simple,
+		`{"type":"superset","superSetData":{"rounds":2},"exercises":[` + exercise + `]}`,
+	} {
+		f.body = `{"_id":"a","date":"2025-01-06","type":"workout","title":"Incomplete","exercisesData":[` + items + `]}`
+		if _, err := service.Session(t.Context(), "a"); err != harbiz.ErrInvalid {
+			t.Fatal("accepted incomplete prescription", err)
+		}
+	}
+	f.code = 503
+	got, err := service.Session(t.Context(), "a")
+	if err != nil || got.Source != "archive" || got.Fetched != original.Fetched || !reflect.DeepEqual(got.Session, original.Session) {
+		t.Fatal("lost original prescription", err)
 	}
 }
