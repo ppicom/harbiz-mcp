@@ -72,6 +72,6 @@ Each database records its owner. The server refuses to read or update a database
 - Run `make test` with dependencies already cached for offline tests. Run `go test -race ./...` and `go vet ./...` before releasing.
 - To check a live week, set `HARBIZ_TOKEN_FILE` to an existing private file. Run `make record` with optional `RECORD_FROM=YYYY-MM-DD`. This uses GET requests only. It saves private response bodies under .secrets and creates synthetic candidates beside them. Keep all raw recordings private.
 - Inspect candidates for sensitive content and adapt the synthetic schedule and matching details in internal/harbiz/testdata. Keep test IDs and replay routes consistent. Review changes in the failing tests. Run `make snapshots` to rebuild expected MCP output from those fixtures, then review the diff. Recording never updates expectations.
-- Run `make release` to build six archives. A version tag triggers a draft GitHub release. The release includes a generated Homebrew formula. After publishing the release, copy the formula into Formula/harbiz-mcp.rb in the Homebrew tap and test it before announcing the tap.
+- Use `make release` for six local development builds. Use `make release-preview` for a verified release candidate. See [Releasing Harbiz MCP](RELEASING.md) for Dependabot, version rules, GitHub setup and publication.
 
 MIT licensed. Harbiz does not publish this API. Report changes with synthetic examples only.
