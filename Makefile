@@ -16,6 +16,7 @@ check:
 	GOPROXY=off go build ./...
 	GOPROXY=off go test -count=1 -race ./...
 	bash scripts/test-dependencies.sh
+	bash release/test-publish.sh
 
 scan:
 	GOBIN="$(CURDIR)/.build/tools" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0

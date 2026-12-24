@@ -1,20 +1,101 @@
 name: Release
+
 on:
-  push:
-    tags: ['v*']
+  schedule:
+    - cron: '0 8 * * 4'
+      timezone: Europe/Madrid
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Preview or publish an approved candidate
+        default: preview
+        options: [preview, publish]
+      expected_sha:
+        type: string
+        description: Reviewed main SHA (required to publish)
+      expected_tag:
+        type: string
+        description: Reviewed tag including v (required to publish)
+
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: harbiz-release
+  cancel-in-progress: false
+
 jobs:
-  build:
+  preview:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.RELEASE_SCHEDULE == 'true')
+    timeout-minutes: 30
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+      manifest: ${{ steps.build.outputs.manifest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          go-version-file: go.mod
-      - run: go test -race ./...
-      - run: sh scripts/build.sh "$GITHUB_REF_NAME"
-      - run: sh scripts/formula.sh "$GITHUB_REF_NAME"
-      - run: gh release create "$GITHUB_REF_NAME" .build/release/* .build/Formula/harbiz-mcp.rb --verify-tag --draft --generate-notes
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
+      - id: build
+        run: make release-preview
+        env:
+          MODE: ${{ inputs.mode }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_TAG: ${{ inputs.expected_tag }}
+      - if: steps.build.outputs.tag
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preview-${{ github.run_id }}
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/release/harbiz-mcp-darwin-amd64.tar.gz
+            dist/release/harbiz-mcp-darwin-arm64.tar.gz
+            dist/release/harbiz-mcp-linux-amd64.tar.gz
+            dist/release/harbiz-mcp-linux-arm64.tar.gz
+            dist/release/harbiz-mcp-windows-amd64.tar.gz
+            dist/release/harbiz-mcp-windows-arm64.tar.gz
+            dist/release/harbiz-mcp.rb
+            dist/release/SHA256SUMS
+            dist/release/notes.md
+
+  publish:
+    needs: preview
+    if: needs.preview.outputs.tag && (github.event_name == 'schedule' || inputs.mode == 'publish')
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: preview-${{ github.run_id }}
+      - name: Publish the verified archives and notes
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.preview.outputs.tag }}
+          MANIFEST: ${{ needs.preview.outputs.manifest }}
+        shell: bash
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          [[ $MANIFEST =~ ^[0-9a-f]{64}$ ]] || exit 1
+          echo "$MANIFEST  SHA256SUMS" | sha256sum -c - || exit 1
+          sha256sum -c SHA256SUMS || exit 1
+          assets=(harbiz-mcp-{darwin,linux,windows}-{amd64,arm64}.tar.gz harbiz-mcp.rb)
+          for file in "${assets[@]}" notes.md; do
+            grep -Fxq "$(sha256sum "$file")" SHA256SUMS
+          done
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            test "$(gh api "repos/$GH_REPO/releases/latest" --jq .draft)" = false
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq "[.[] | select(.ref == \"refs/tags/$TAG\")] | length")" = 0
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file notes.md SHA256SUMS "${assets[@]}"

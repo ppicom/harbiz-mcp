@@ -33,7 +33,7 @@ cd dist/release
 grep -Fxq "## $tag" notes.md
 shasum -a 256 notes.md harbiz-mcp.rb >> SHA256SUMS
 shasum -a 256 -c SHA256SUMS
-[[ $(git rev-parse HEAD) == "$sha" ]]
+[[ $(git rev-parse HEAD) == "$sha" ]] || exit 1
 git diff --quiet HEAD --
 echo "Verified $tag at $sha"
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then
