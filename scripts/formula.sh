@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 version=${1:?version tag required}
-dir=.build/release
+dir=${2:-.build/release}
 mkdir -p .build/Formula
 cat > .build/Formula/harbiz-mcp.rb <<RUBY
 class HarbizMcp < Formula

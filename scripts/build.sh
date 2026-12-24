@@ -2,18 +2,7 @@
 set -eu
 version=${1:-dev}
 mkdir -p .build/release
-go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/harbiz-mcp > .build/deps
-sort -u .build/deps > .build/modules
-{
-  cat "$(go env GOROOT)/LICENSE"
-  while read -r module dir; do
-    for license in "$dir"/LICENSE*; do
-      test -f "$license" || continue
-      printf '\n%s (%s)\n' "$module" "${license##*/}"
-      cat "$license"
-    done
-  done < .build/modules
-} > .build/THIRD_PARTY_LICENSES
+sh scripts/licenses.sh
 for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
   os=${target%/*}
   arch=${target#*/}

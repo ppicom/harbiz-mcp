@@ -30,3 +30,5 @@ traffic/captures/
 /session.json
 /binding-*
 /.harbiz-*
+
+/dist/
