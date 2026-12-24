@@ -1,0 +1,27 @@
+name: Conventional title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: title-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          printf '%s\n' "$PR_TITLE" | .githooks/commit-msg
+          if grep -Eq '^BREAKING[ -]CHANGE: ' <<< "$PR_BODY"; then
+            [[ "$PR_TITLE" == *"!: "* ]] || { echo "Add ! for breaking changes"; exit 1; }
+          fi
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}

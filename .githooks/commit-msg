@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+subject=$(head -n 1 "${1:-/dev/stdin}")
+if ! printf '%s\n' "$subject" | grep -Eq '^(feat|fix|perf|build|chore|ci|docs|refactor|style|test|revert)(\([^()[:space:]]+\))?!?: [^[:space:]]'; then
+  echo 'Use a Conventional Commit such as "fix(plan): count each dish once"' >&2
+  exit 1
+fi
