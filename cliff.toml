@@ -1,0 +1,30 @@
+[bump]
+initial_tag = "v0.1.0"
+features_always_bump_minor = true
+breaking_always_bump_major = false
+
+[changelog]
+header = ""
+body = """
+## {{ version }}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group }}
+{% for commit in commits %}
+- {{ commit.message | upper_first }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/ppicom/harbiz-mcp/commit/{{ commit.id }})){% if commit.breaking_description %} — {{ commit.breaking_description }}{% endif %}
+{%- endfor %}
+{%- endfor %}
+"""
+trim = true
+
+[git]
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+conventional_commits = true
+filter_unconventional = true
+commit_parsers = [
+  { field = "breaking", pattern = "true", group = "Breaking changes" },
+  { message = "^feat", group = "Features" },
+  { message = "^fix", group = "Fixes" },
+  { message = "^perf", group = "Performance" },
+  { message = '^chore\(deps\)', group = "Dependencies" },
+  { message = ".*", skip = true },
+]
