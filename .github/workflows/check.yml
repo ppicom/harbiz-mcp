@@ -13,6 +13,7 @@ jobs:
         with:
           go-version-file: .go-version
       - run: go mod download
+      - run: make check
   windows-permissions:
     runs-on: windows-latest
     steps:
