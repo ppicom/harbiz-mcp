@@ -1,0 +1,21 @@
+name: Vulnerability scan
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 4'
+      timezone: Europe/Madrid
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: .go-version
+      - run: make scan

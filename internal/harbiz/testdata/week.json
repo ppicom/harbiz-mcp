@@ -1,0 +1,5 @@
+{"calEvents":[
+ {"_id":"b","date":"2025-01-12T11:00:00Z","type":"workout","title":"Balance","completed":true},
+ {"type":"wearableActivity","title":"Ignore"},
+ {"_id":"a","date":"2025-01-06T11:00:00Z","type":"workout","title":"Fuerza","completed":false}
+]}

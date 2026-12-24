@@ -1,0 +1,44 @@
+{
+  "fetched": "2025-01-07T10:00:00Z",
+  "session": {
+    "_id": "a",
+    "completed": false,
+    "date": "2025-01-06",
+    "description": "Piernas",
+    "exercisesData": [
+      {
+        "block": {
+          "description": "Dos vueltas",
+          "title": "Inicio"
+        },
+        "type": "block"
+      },
+      {
+        "exercises": [
+          {
+            "name": "Paso",
+            "notes": "Sin prisa",
+            "rest": "30",
+            "sets": "1",
+            "target": "5/5",
+            "video": "https://example.org/demo"
+          },
+          {
+            "name": "Salto",
+            "rest": "45",
+            "sets": "1",
+            "target": "6"
+          }
+        ],
+        "superSetData": {
+          "rounds": 2,
+          "title": "Pareja"
+        },
+        "type": "superset"
+      }
+    ],
+    "title": "Fuerza",
+    "type": "workout"
+  },
+  "source": "Harbiz"
+}

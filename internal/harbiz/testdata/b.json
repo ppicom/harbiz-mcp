@@ -1,0 +1,2 @@
+{"_id":"b","date":"2025-01-12T11:00:00Z","type":"workout","title":"Balance","completed":true,
+"exercisesData":[{"type":"simple","exercises":[{"name":"Equilibrio","sets":"1","target":"20 s","rest":"15"}]}]}

@@ -1,0 +1,36 @@
+name: Dependabot auto-merge
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    if: >-
+      vars.DEPENDABOT_AUTOMERGE == 'true' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+      pull-requests: write
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
+      - name: Check the update and request auto-merge
+        env:
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          jq -e 'type == "array" and length > 0 and all(.[];
+            .updateType == "version-update:semver-patch" or
+            .updateType == "version-update:semver-minor")' <<< "$UPDATES" >/dev/null || exit 0
+          gh pr diff "$PR" > "$RUNNER_TEMP/changes"
+          test -s "$RUNNER_TEMP/changes"
+          if grep -Eq '^[+-][[:space:]]*(go|toolchain)[[:space:]]' "$RUNNER_TEMP/changes"; then exit 0; fi
+          gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"

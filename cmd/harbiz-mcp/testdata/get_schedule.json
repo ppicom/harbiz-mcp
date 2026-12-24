@@ -1,0 +1,22 @@
+{
+  "fetched": "2025-01-07T10:00:00Z",
+  "from": "2025-01-06",
+  "source": "Harbiz",
+  "to": "2025-01-12",
+  "workouts": [
+    {
+      "_id": "a",
+      "completed": false,
+      "date": "2025-01-06",
+      "title": "Fuerza",
+      "type": "workout"
+    },
+    {
+      "_id": "b",
+      "completed": true,
+      "date": "2025-01-12",
+      "title": "Balance",
+      "type": "workout"
+    }
+  ]
+}
