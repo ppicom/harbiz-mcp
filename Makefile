@@ -7,3 +7,19 @@ release:
 	sh scripts/build.sh
 record:
 	go run ./internal/record
+
+.PHONY: check scan
+check:
+	@test -z "$$(gofmt -l cmd internal)" || { echo "Run gofmt on cmd and internal"; exit 1; }
+	go mod verify
+	GOPROXY=off go vet ./...
+	GOPROXY=off go build ./...
+	GOPROXY=off go test -count=1 -race ./...
+	bash scripts/test-dependencies.sh
+
+scan:
+	GOBIN="$(CURDIR)/.build/tools" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+	@set -e; for os in darwin linux windows; do for arch in amd64 arm64; do \
+		echo "Scanning $$os/$$arch"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch .build/tools/govulncheck ./...; \
+	done; done
