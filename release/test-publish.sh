@@ -13,7 +13,7 @@ case "$1 $2" in
   'api repos/example/repo/commits/main') echo "${MAIN:-reviewed}" ;;
   'api repos/example/repo/git/matching-refs/tags/v0.1.0') echo "${EXISTS:-0}" ;;
   'release create')
-    [[ $3 == v0.1.0 && $4 == --target && $5 == reviewed && $# == 17 ]] || exit 1
+    [[ $3 == v0.1.0 && $4 == --target && $5 == reviewed && $# == 18 && ${18} == notes.md ]] || exit 1
     echo published > result ;;
   *) exit 1 ;;
 esac

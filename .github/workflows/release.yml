@@ -88,8 +88,8 @@ jobs:
           [[ $MANIFEST =~ ^[0-9a-f]{64}$ ]] || exit 1
           echo "$MANIFEST  SHA256SUMS" | sha256sum -c - || exit 1
           sha256sum -c SHA256SUMS || exit 1
-          assets=(harbiz-mcp-{darwin,linux,windows}-{amd64,arm64}.tar.gz harbiz-mcp.rb)
-          for file in "${assets[@]}" notes.md; do
+          assets=(harbiz-mcp-{darwin,linux,windows}-{amd64,arm64}.tar.gz harbiz-mcp.rb notes.md)
+          for file in "${assets[@]}"; do
             grep -Fxq "$(sha256sum "$file")" SHA256SUMS
           done
           if [[ $GITHUB_EVENT_NAME == schedule ]]; then
