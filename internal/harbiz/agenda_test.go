@@ -3,6 +3,7 @@ package harbiz
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -56,5 +57,57 @@ func TestRejectIncompleteDetails(t *testing.T) {
 		if _, err := c.Session(t.Context(), "a"); err != ErrInvalid {
 			t.Fatal("accepted incomplete prescription")
 		}
+	}
+}
+
+func TestWorkoutVariants(t *testing.T) {
+	t.Setenv("HARBIZ_EMAIL", "")
+	t.Setenv("HARBIZ_PASSWORD", "")
+	const exercise = `{"name":"Demo","sets":"1","target":"2","rest":"0","video":"https://example.org/demo"}`
+	const simple = `{"type":"simple","exercises":[` + exercise + `]}`
+	for name, items := range map[string]string{
+		"empty target":    strings.Replace(simple, `"target":"2"`, `"target":""`, 1),
+		"omitted rest":    strings.Replace(simple, `"rest":"0",`, "", 1),
+		"no video":        strings.Replace(simple, `"https://example.org/demo"`, "false", 1),
+		"single superset": `{"type":"superset","superSetData":{"rounds":3},"exercises":[` + exercise + `]}`,
+		"standalone rest": simple + `,{"type":"rest","rest":45},` + simple,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := Client{token: "demo", Transport: replay{"GET /api/agenda/a?allDetails=true": `{"_id":"a","date":"2025-01-06","title":"A","type":"workout","exercisesData":[` + items + `]}`}}
+			s, err := c.Session(t.Context(), "a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(s.Items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved []Item
+			if err := json.Unmarshal(b, &saved); err != nil || !reflect.DeepEqual(saved, s.Items) {
+				t.Fatalf("round trip changed the prescription: %v", err)
+			}
+			first := saved[0]
+			actual := first.Exercises[0]
+			want := Exercise{Name: "Demo", Sets: "1", Target: "2", Rest: "0", Video: "https://example.org/demo"}
+			switch name {
+			case "empty target":
+				want.Target = ""
+			case "omitted rest":
+				want.Rest = ""
+			case "no video":
+				want.Video = ""
+			case "single superset":
+				if first.Type != "superset" || first.Group == nil || first.Group.Rounds != 3 {
+					t.Fatal("lost superset rounds")
+				}
+			case "standalone rest":
+				if len(saved) != 3 || saved[1].Type != "rest" || saved[1].Rest == nil || *saved[1].Rest != 45 || !reflect.DeepEqual(first, saved[2]) {
+					t.Fatal("lost rest interval or item order")
+				}
+			}
+			if !reflect.DeepEqual(actual, want) {
+				t.Fatalf("got %+v, want %+v", actual, want)
+			}
+		})
 	}
 }

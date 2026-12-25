@@ -3,6 +3,7 @@ package harbiz
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ type Session struct {
 
 type Item struct {
 	Type  string `json:"type"`
+	Rest  *int   `json:"rest,omitempty"`
 	Block *struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
@@ -105,6 +107,8 @@ func (c *Client) Schedule(ctx context.Context, from, to string) ([]Event, error)
 
 func (i Item) valid() bool {
 	switch i.Type {
+	case "rest":
+		return i.Rest != nil && *i.Rest >= 0 && len(i.Exercises) == 0
 	case "block":
 		return i.Block != nil && (strings.TrimSpace(i.Block.Title) != "" || strings.TrimSpace(i.Block.Description) != "")
 	case "simple":
@@ -112,14 +116,14 @@ func (i Item) valid() bool {
 			return false
 		}
 	case "superset":
-		if i.Group == nil || i.Group.Rounds < 1 || len(i.Exercises) < 2 {
+		if i.Group == nil || i.Group.Rounds < 1 || len(i.Exercises) < 1 {
 			return false
 		}
 	default:
 		return false
 	}
 	for _, exercise := range i.Exercises {
-		if strings.TrimSpace(exercise.Name) == "" || strings.TrimSpace(exercise.Sets) == "" || strings.TrimSpace(exercise.Target) == "" || strings.TrimSpace(exercise.Rest) == "" {
+		if strings.TrimSpace(exercise.Name) == "" || strings.TrimSpace(exercise.Sets) == "" {
 			return false
 		}
 	}
@@ -150,4 +154,29 @@ func (result *Session) valid(id string) bool {
 		}
 	}
 	return hasExercise
+}
+
+func (e *Exercise) UnmarshalJSON(data []byte) error {
+	type plain Exercise
+	var value plain
+	fields := struct {
+		*plain
+		Target *string         `json:"target"`
+		Rest   *string         `json:"rest"`
+		Video  json.RawMessage `json:"video"`
+	}{plain: &value, Rest: new(string)}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if fields.Target == nil || fields.Rest == nil {
+		return ErrInvalid
+	}
+	value.Target, value.Rest = *fields.Target, *fields.Rest
+	if len(fields.Video) > 0 && string(fields.Video) != "false" {
+		if err := json.Unmarshal(fields.Video, &value.Video); err != nil {
+			return err
+		}
+	}
+	*e = Exercise(value)
+	return nil
 }
