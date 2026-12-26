@@ -48,7 +48,7 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           EXPECTED_TAG: ${{ inputs.expected_tag }}
       - if: steps.build.outputs.tag
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: preview-${{ github.run_id }}
           overwrite: true
