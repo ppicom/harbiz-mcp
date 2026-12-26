@@ -234,7 +234,13 @@ func TestPartialResponsePreservesArchive(t *testing.T) {
 		strings.Replace(simple, `"target":"2",`, "", 1),
 		strings.Replace(simple, `"rest":"0"`, `"rest":null`, 1),
 		`{"type":"block","block":{}},` + simple,
-		`{"type":"superset","superSetData":{"rounds":2},"exercises":[` + exercise + `]}`,
+		`{"type":"superset","superSetData":{"rounds":2},"exercises":[]}`,
+		`{"type":"superset","superSetData":{"rounds":0},"exercises":[` + exercise + `]}`,
+		`{"type":"unknown"},` + simple,
+		`{"type":"rest","rest":-1},` + simple,
+		`{"type":"rest"},` + simple,
+		`{"type":"rest","rest":30}`,
+		strings.Replace(simple, `"rest":"0"`, `"video":true`, 1),
 	} {
 		f.body = `{"_id":"a","date":"2025-01-06","type":"workout","title":"Incomplete","exercisesData":[` + items + `]}`
 		if _, err := service.Session(t.Context(), "a"); err != harbiz.ErrInvalid {
