@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+grep -Fxq "  pull_request:" .github/workflows/dependencies.yml || exit 1
 export RUNNER_TEMP PR=example HEAD_SHA=reviewed
 RUNNER_TEMP=$(mktemp -d)
 trap 'rm -rf "$RUNNER_TEMP"' EXIT
